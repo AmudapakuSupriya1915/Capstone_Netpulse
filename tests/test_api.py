@@ -58,8 +58,56 @@ def test_invalid_device_returns_422(client: TestClient, field: str, value: str) 
 
 def test_openapi_contract(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
-    assert sum(len(methods) for methods in paths.values()) == 6
+    assert sum(len(methods) for methods in paths.values()) == 8
+    assert "get" in paths["/devices/summary"]
+    assert "get" in paths["/devices/{device_id}/probe"]
     assert "409" in paths["/devices"]["post"]["responses"]
     assert "404" in paths["/devices/{device_id}"]["get"]["responses"]
     assert "404" in paths["/devices/{device_id}/status"]["patch"]["responses"]
     assert client.get("/docs").status_code == 200
+
+
+def test_summary_probe_and_errors(client: TestClient) -> None:
+    router = {
+        "device_id": "RTR-101",
+        "name": "Branch Router",
+        "device_type": "router",
+        "ip_address": "192.168.10.1",
+        "status": "online",
+    }
+    switch = {
+        "device_id": "SW-102",
+        "name": "Floor Switch",
+        "device_type": "switch",
+        "ip_address": "192.168.10.2",
+        "status": "online",
+    }
+    assert client.get("/devices/summary").json() == {
+        "total_devices": 0, "online_count": 0, "offline_count": 0, "device_types": []
+    }
+    assert client.post("/devices", json=router).status_code == 201
+    assert client.post("/devices", json=switch).status_code == 201
+    duplicate = client.post("/devices", json=router)
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {"detail": "Device RTR-101 already exists"}
+    assert client.get("/devices/summary").json() == {
+        "total_devices": 2, "online_count": 2, "offline_count": 0,
+        "device_types": ["router", "switch"],
+    }
+    assert client.patch("/devices/RTR-101/status", json={"status": "unknown"}).status_code == 422
+    for _ in range(2):
+        assert client.patch("/devices/RTR-101/status", json={"status": "offline"}).status_code == 200
+    assert client.get("/devices/summary").json() == {
+        "total_devices": 2, "online_count": 1, "offline_count": 1,
+        "device_types": ["router", "switch"],
+    }
+    alerts = client.get("/alerts").json()
+    assert len(alerts) == 1
+    assert client.get("/devices/RTR-101/probe").json() == {
+        "device_id": "RTR-101", "reachable": True, "simulated": True
+    }
+    assert client.get("/devices/RTR-101").json()["status"] == "offline"
+    assert client.get("/alerts").json() == alerts
+    missing = client.get("/devices/missing/probe")
+    assert missing.status_code == 404
+    assert missing.json() == {"detail": "Device missing not found"}

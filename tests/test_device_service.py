@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -9,6 +10,7 @@ from app.services.device_service import (
     DeviceNotFoundError,
     DeviceService,
 )
+from app.services.probe import simulate_device_probe
 
 
 @pytest.fixture
@@ -81,3 +83,33 @@ def test_repository_returns_copies(service: DeviceService, device: DeviceCreate)
     alerts = service.list_alerts()
     alerts[0].message = "Changed"
     assert service.list_alerts()[0].message != "Changed"
+
+
+def test_empty_summary(service: DeviceService) -> None:
+    assert service.get_device_summary().model_dump() == {
+        "total_devices": 0,
+        "online_count": 0,
+        "offline_count": 0,
+        "device_types": [],
+    }
+
+
+def test_populated_summary(service: DeviceService, device: DeviceCreate) -> None:
+    service.register(device)
+    service.register(device.model_copy(update={"device_id": "SW-102", "device_type": "switch"}))
+    service.register(device.model_copy(update={"device_id": "RTR-103"}))
+    service.update_status("RTR-101", "offline")
+    assert service.get_device_summary().model_dump() == {
+        "total_devices": 3,
+        "online_count": 2,
+        "offline_count": 1,
+        "device_types": ["router", "switch"],
+    }
+
+
+def test_simulated_probe() -> None:
+    assert asyncio.run(simulate_device_probe("RTR-101")) == {
+        "device_id": "RTR-101",
+        "reachable": True,
+        "simulated": True,
+    }
