@@ -59,6 +59,20 @@ python -m pytest -q
 
 Tests use fresh in-memory repositories or temporary SQLite files, never the live database. API tests cover the contract, validation and HTTP responses; database tests cover persistence and rollback.
 
+## Request tracing
+
+NetPulse writes one JSON object per application event. Fields include `event`, `level`, `timestamp`, `request_id`, and, for device events, `device_id`. A request ID identifies one HTTP request; a device ID identifies a device across many requests. Send an `X-Request-ID` containing 1-64 ASCII letters, digits, underscores or hyphens, or let the server generate one. The response returns the accepted or generated ID.
+
+```bash
+curl -i -X PATCH http://127.0.0.1:8000/devices/RTR-401/status \
+  -H 'Content-Type: application/json' -H 'X-Request-ID: lab-trace-401' \
+  -d '{"status":"offline"}'
+```
+
+Create the device first and use a fresh ID if it already exists. Search application logs for `lab-trace-401` to correlate `device_status_changed`, `offline_alert_created`, and `request_completed`. The completion event includes the method, route template, status code, and duration in milliseconds. Business events indicate work staged in the request; the completion status shows whether the transaction succeeded. INFO records normal work, WARNING records handled 404/409 errors, and ERROR records unexpected failures with a sanitized stack trace.
+
+Never log request bodies, passwords, tokens, personal data, connection strings or untrusted exception messages. The case-insensitive redactor masks top-level `password`, `token`, `api_key`, `authorization`, and `secret` fields only; it is a last-resort safety net, not protection for nested structures or secrets embedded in other values. Use safe device identifiers and keep credentials out of URLs. Uvicorn's separate access and error logs are not processed by this redactor: use `--no-access-log` to disable access lines, and avoid putting secrets in exception messages that the server might report.
+
 ## Architecture
 
 - **Routes** validate requests through models and call the service; application-level handlers translate business errors into HTTP responses.

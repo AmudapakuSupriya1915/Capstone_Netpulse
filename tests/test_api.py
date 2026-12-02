@@ -11,13 +11,15 @@ from app.services.device_service import DeviceService
 
 
 @pytest.fixture(params=["memory", "sqlite"])
-def client(request, session_factory):
+def client(request, override_session):
     if request.param == "memory":
         service = DeviceService(InMemoryDeviceRepository())
         app.dependency_overrides[get_device_service] = lambda: service
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_endpoints_and_transition(client: TestClient) -> None:
@@ -117,7 +119,7 @@ def test_summary_probe_and_errors(client: TestClient) -> None:
     assert missing.json() == {"detail": "Device missing not found"}
 
 
-def test_commit_failure_does_not_send_success(session_factory, monkeypatch) -> None:
+def test_commit_failure_does_not_send_success(session_factory, override_session, monkeypatch) -> None:
     class FailingSession(Session):
         def commit(self) -> None:
             self.flush()

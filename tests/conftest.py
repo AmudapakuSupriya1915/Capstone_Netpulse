@@ -17,3 +17,18 @@ def session_factory(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "SessionLocal", factory)
     yield factory
     engine.dispose()
+
+
+@pytest.fixture
+def override_session(session_factory):
+    from app.db.database import get_session
+    from app.main import app
+
+    def override_get_session():
+        yield from database.get_session()
+
+    app.dependency_overrides[get_session] = override_get_session
+    try:
+        yield
+    finally:
+        app.dependency_overrides.pop(get_session, None)
