@@ -1,16 +1,20 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.db import database
 from app.main import app
 from app.repositories.device_repository import InMemoryDeviceRepository
+from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceRepository
 from app.routes.devices import get_device_service
 from app.services.device_service import DeviceService
 
 
-@pytest.fixture
-def client():
-    service = DeviceService(InMemoryDeviceRepository())
-    app.dependency_overrides[get_device_service] = lambda: service
+@pytest.fixture(params=["memory", "sqlite"])
+def client(request, session_factory):
+    if request.param == "memory":
+        service = DeviceService(InMemoryDeviceRepository())
+        app.dependency_overrides[get_device_service] = lambda: service
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
@@ -111,3 +115,22 @@ def test_summary_probe_and_errors(client: TestClient) -> None:
     missing = client.get("/devices/missing/probe")
     assert missing.status_code == 404
     assert missing.json() == {"detail": "Device missing not found"}
+
+
+def test_commit_failure_does_not_send_success(session_factory, monkeypatch) -> None:
+    class FailingSession(Session):
+        def commit(self) -> None:
+            self.flush()
+            raise RuntimeError("commit failed")
+
+    monkeypatch.setattr(
+        database, "SessionLocal", sessionmaker(bind=session_factory.kw["bind"], class_=FailingSession)
+    )
+    device = {
+        "device_id": "RTR-101", "name": "Branch Router", "device_type": "router",
+        "ip_address": "192.168.10.1", "status": "online",
+    }
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.post("/devices", json=device).status_code == 500
+    with session_factory() as session:
+        assert DeviceService(SQLAlchemyDeviceRepository(session)).list() == []

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, status
 
+from app.db.dependencies import get_device_service
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -8,18 +9,17 @@ from app.models import (
     ProbeResponse,
     StatusUpdate,
 )
-from app.repositories.device_repository import InMemoryDeviceRepository
 from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 
 router = APIRouter()
-repository = InMemoryDeviceRepository()
-service = DeviceService(repository)
 
 
-def get_device_service() -> DeviceService:
-    return service
+def require_device(
+    device_id: str, device_service: DeviceService = Depends(get_device_service)
+) -> None:
+    device_service.get(device_id)
 
 
 @router.post(
@@ -65,9 +65,8 @@ def get_device(
     responses={404: {"description": "Device not found"}},
 )
 async def probe_device(
-    device_id: str, device_service: DeviceService = Depends(get_device_service)
+    device_id: str, _device: None = Depends(require_device)
 ) -> dict[str, str | bool]:
-    device_service.get(device_id)
     return await simulate_device_probe(device_id)
 
 
