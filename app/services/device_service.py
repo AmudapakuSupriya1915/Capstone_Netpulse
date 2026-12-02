@@ -4,11 +4,12 @@ import structlog
 
 from app.events import create_offline_alert
 from app.logging_config import safe_device_id
-from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus, DeviceSummary
+from app.models import AlertResponse, DeviceCreate, DeviceResponse, DeviceStatus, DeviceSummary, DeviceType
 from app.repositories.contracts import DeviceRepository
 
 
 logger = structlog.get_logger("netpulse.service")
+DEFAULT_PAGE_SIZE = 10
 
 
 class DeviceAlreadyExistsError(Exception):
@@ -34,8 +35,32 @@ class DeviceService:
         logger.info("device_registered", device_id=safe_device_id(device.device_id))
         return registered
 
-    def list(self) -> list[DeviceResponse]:
-        return self.repository.list_devices()
+    def list(
+        self,
+        status: DeviceStatus | None = None,
+        device_type: DeviceType | None = None,
+        search: str | None = None,
+        limit: int | None = None,
+        offset: int | None = None,
+    ) -> list[DeviceResponse]:
+        devices = self.repository.list_devices()
+        if status is not None:
+            devices = [device for device in devices if device.status == status]
+        if device_type is not None:
+            devices = [device for device in devices if device.device_type == device_type]
+        if search:
+            query = search.casefold()
+            devices = [
+                device for device in devices
+                if any(query in value.casefold() for value in (
+                    device.device_id, device.name, device.device_type, str(device.ip_address)
+                ))
+            ]
+        devices.sort(key=lambda device: device.device_id)
+        start = offset or 0
+        if limit is None and offset is not None:
+            limit = DEFAULT_PAGE_SIZE
+        return devices[start:] if limit is None else devices[start:start + limit]
 
     def get_device_summary(self) -> DeviceSummary:
         devices = self.repository.list_devices()

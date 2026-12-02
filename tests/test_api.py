@@ -48,7 +48,8 @@ def test_endpoints_and_transition(client: TestClient) -> None:
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("ip_address", "::1"), ("ip_address", "999.1.1.1"), ("device_type", "desktop"), ("status", "unknown")],
+    [("ip_address", "::1"), ("ip_address", "999.1.1.1"), ("device_type", "desktop"), ("status", "unknown"),
+     ("device_id", ""), ("device_id", "   "), ("name", ""), ("name", "   ")],
 )
 def test_invalid_device_returns_422(client: TestClient, field: str, value: str) -> None:
     device = {
@@ -136,3 +137,36 @@ def test_commit_failure_does_not_send_success(session_factory, override_session,
         assert client.post("/devices", json=device).status_code == 500
     with session_factory() as session:
         assert DeviceService(SQLAlchemyDeviceRepository(session)).list() == []
+
+
+def test_device_list_filters_and_pagination(client: TestClient) -> None:
+    for index in reversed(range(12)):
+        response = client.post("/devices", json={
+            "device_id": f"DEV-{index:02}",
+            "name": f"{'Cisco' if index % 2 == 0 else 'Branch'}-{index:02}",
+            "device_type": "router" if index % 2 == 0 else "switch",
+            "ip_address": f"192.168.10.{index + 1}",
+            "status": "offline" if index % 3 == 0 else "online",
+        })
+        assert response.status_code == 201
+
+    all_devices = client.get("/devices").json()
+    assert [device["device_id"] for device in all_devices] == [f"DEV-{index:02}" for index in range(12)]
+    assert len(client.get("/devices", params={"status": "offline"}).json()) == 4
+    assert len(client.get("/devices", params={"device_type": "router"}).json()) == 6
+    assert len(client.get("/devices", params={"search": "cIsCo"}).json()) == 6
+    assert len(client.get("/devices", params={"search": "DEV-0"}).json()) == 10
+    assert client.get("/devices", params={"status": "offline", "device_type": "router"}).json() == [
+        all_devices[0], all_devices[6]
+    ]
+    assert client.get("/devices", params={
+        "status": "offline", "device_type": "router", "search": "cisco-06"
+    }).json() == [all_devices[6]]
+    assert client.get("/devices", params={"search": "NoSuchDevice"}).json() == []
+    assert client.get("/devices", params={"limit": 5, "offset": 5}).json() == all_devices[5:10]
+    assert client.get("/devices", params={"limit": 5}).json() == all_devices[:5]
+    assert client.get("/devices", params={"offset": 0}).json() == all_devices[:10]
+    assert client.get("/devices", params={"offset": 5}).json() == all_devices[5:]
+    assert client.get("/devices", params={"offset": 99}).json() == []
+    for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        assert client.get("/devices", params=params).status_code == 422

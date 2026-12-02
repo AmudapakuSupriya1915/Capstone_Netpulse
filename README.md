@@ -51,6 +51,25 @@ From the project root, run `python -m examples.async_probe_demo` to compare sequ
 
 Run `python -m examples.sqlite_crud_demo` to see create, read, update and delete operations on a temporary database. The API itself has no delete endpoint, and the demo never touches `netpulse.db`.
 
+## Inventory and demo data
+
+`GET /devices` returns all matching devices sorted by ID. Optional query parameters are `status`, `device_type`, `search` (case-insensitive name, ID, type or IP), `limit` (1-100) and `offset` (0 or more). If only `offset` is provided, the default page size is 10.
+
+Run `python scripts/seed_devices.py` from the project root to add the 15 demo devices. Repeating the command skips devices whose names or IP addresses already exist; it does not overwrite existing records. Devices created offline do not generate alerts.
+
+## Dashboard
+
+With the backend running, use a second terminal:
+
+```bash
+cd frontend
+npm install
+npm run build
+npm run dev
+```
+
+Open the Vite URL shown in the terminal. The development server proxies `/devices` to the backend on port 8000. Use **Add Device** to register a device with its ID, name, type, and IPv4 address; new devices start online. Search and combine status and type filters in the inventory, or clear them to show all devices. Summary cards always reflect the full inventory.
+
 ## Tests
 
 ```bash

@@ -2,7 +2,7 @@ from datetime import datetime
 from ipaddress import IPv4Address
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
 
 
 DeviceType = Literal["router", "switch", "server"]
@@ -27,6 +27,13 @@ class DeviceCreate(BaseModel):
     device_type: DeviceType
     ip_address: IPv4Address
     status: DeviceStatus = "online"
+
+    @field_validator("device_id", "name")
+    @classmethod
+    def require_nonblank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Must not be blank")
+        return value
 
 
 class DeviceResponse(BaseModel):
