@@ -30,6 +30,25 @@ def read_payload(request):
     return payload if isinstance(payload, dict) else None
 
 
+def device_validation_response(error):
+    error_fields = error.error_dict
+    for field, message in (('device_id', 'Device ID already exists.'),
+                           ('ip_address', 'IP address is already assigned to another device.')):
+        field_errors = error_fields.get(field, [])
+        is_duplicate = any(validation_error.code == 'unique' for validation_error in field_errors)
+        if field == 'device_id':
+            is_duplicate = is_duplicate or any('already exists' in text.lower()
+                                                for text in error.message_dict.get(field, []))
+        if is_duplicate:
+            return JsonResponse({'detail': message}, status=409)
+
+    for field in ('device_id', 'device_name', 'device_type', 'ip_address', 'location'):
+        messages = error.message_dict.get(field)
+        if messages:
+            return JsonResponse({'detail': messages[0]}, status=422)
+    return JsonResponse({'detail': 'Invalid device details.'}, status=422)
+
+
 @ensure_csrf_cookie
 @require_http_methods(['GET', 'POST'])
 def devices(request):
@@ -53,17 +72,7 @@ def devices(request):
             device.full_clean()
             device.save()
         except ValidationError as error:
-            if 'ip_address' in error.message_dict and Device.objects.filter(ip_address=device.ip_address).exists():
-                return JsonResponse({'detail': 'IP address is already assigned to another device.'}, status=409)
-            if 'device_id' in error.message_dict and Device.objects.filter(device_id=device.device_id).exists():
-                return JsonResponse({'detail': 'Device ID already exists.'}, status=409)
-            if 'device_id' in error.message_dict:
-                return JsonResponse({'detail': error.message_dict['device_id'][0]}, status=409 if 'already' in error.message_dict['device_id'][0] else 422)
-            if 'device_name' in error.message_dict:
-                return JsonResponse({'detail': error.message_dict['device_name'][0]}, status=409 if 'already' in error.message_dict['device_name'][0] else 422)
-            if 'location' in error.message_dict:
-                return JsonResponse({'detail': error.message_dict['location'][0]}, status=422)
-            return JsonResponse({'detail': 'Invalid device details.'}, status=422)
+            return device_validation_response(error)
         except IntegrityError:
             return JsonResponse({'detail': 'Device ID or IP address already exists.'}, status=409)
         return JsonResponse(serialize_device(device), status=201)
@@ -125,15 +134,7 @@ def edit_device(request, device_id):
             device.full_clean(exclude=['device_id'] if device.device_id == device_id else None)
             device.save(update_fields=['device_id', 'device_name', 'device_type', 'ip_address', 'location'])
         except ValidationError as error:
-            if 'ip_address' in error.message_dict and Device.objects.filter(ip_address=device.ip_address).exclude(pk=device.pk).exists():
-                return JsonResponse({'detail': 'IP address is already assigned to another device.'}, status=409)
-            if 'device_name' in error.message_dict:
-                return JsonResponse({'detail': error.message_dict['device_name'][0]}, status=409 if 'already' in error.message_dict['device_name'][0] else 422)
-            if 'location' in error.message_dict:
-                return JsonResponse({'detail': error.message_dict['location'][0]}, status=422)
-            if 'device_id' in error.message_dict:
-                return JsonResponse({'detail': error.message_dict['device_id'][0]}, status=409 if 'already' in error.message_dict['device_id'][0] else 422)
-            return JsonResponse({'detail': 'Invalid device details.'}, status=422)
+            return device_validation_response(error)
         except IntegrityError:
             return JsonResponse({'detail': 'Device ID or IP address already exists.'}, status=409)
     return JsonResponse(serialize_device(device))

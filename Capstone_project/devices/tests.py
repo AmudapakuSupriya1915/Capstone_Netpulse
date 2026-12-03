@@ -262,6 +262,23 @@ class UnifiedApiTests(TestCase):
         response = self.client.post(reverse('devices:api_devices'), json.dumps(payload), content_type='application/json')
         self.assertEqual(response.status_code, 409)
 
+    def test_api_rejects_malformed_ip_on_create_and_edit(self):
+        self.client.force_login(self.staff)
+        create_payload = {'device_id': 'OFF-SW-1', 'name': 'Switch', 'device_type': 'switch',
+                          'ip_address': 'not-an-ip', 'location': 'Office'}
+        response = self.client.post(reverse('devices:api_devices'), json.dumps(create_payload),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('IPv4', response.json()['detail'])
+
+        edit_payload = {'name': 'Router', 'device_type': 'router', 'ip_address': 'not-an-ip', 'location': 'Office'}
+        response = self.client.put(reverse('devices:api_edit_device', args=['RTR-1']), json.dumps(edit_payload),
+                                   content_type='application/json')
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('IPv4', response.json()['detail'])
+        self.device.refresh_from_db()
+        self.assertEqual(self.device.ip_address, '192.168.1.1')
+
     def test_device_id_requires_prefix_and_digits_and_normalizes_case(self):
         self.client.force_login(self.staff)
         url = reverse('devices:api_devices')
