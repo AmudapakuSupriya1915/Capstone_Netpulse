@@ -1,5 +1,7 @@
 # NetPulse
 
+**Unified project:** The React dashboard uses the Django backend in `Capstone_project`. See [the setup guide](Capstone_project/README.md) for running the unified application, authentication, and importing existing SQLite data. The FastAPI application described below is retained as a separate legacy application and does not share the unified database.
+
 A small FastAPI modular monolith for registering devices and recording offline-transition alerts. Devices and alerts are stored in the local SQLite file `netpulse.db` and survive server restarts. The probe is simulated and does not contact devices.
 
 ## Setup and run
@@ -59,16 +61,7 @@ Run `python scripts/seed_devices.py` from the project root to add the 15 demo de
 
 ## Dashboard
 
-With the backend running, use a second terminal:
-
-```bash
-cd frontend
-npm install
-npm run build
-npm run dev
-```
-
-Open the Vite URL shown in the terminal. The development server proxies `/devices` to the backend on port 8000. Use **Add Device** to register a device with its ID, name, type, and IPv4 address; new devices start online. Search and combine status and type filters in the inventory, or clear them to show all devices. Summary cards always reflect the full inventory.
+The React dashboard uses the Django backend, not the legacy FastAPI routes. Follow the [unified setup guide](Capstone_project/README.md) to build and run it.
 
 ## Tests
 

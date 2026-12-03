@@ -6,26 +6,37 @@ import {
   Boxes,
   CircleAlert,
   Network,
+  Moon,
+  Pencil,
+  Radio,
   Plus,
   RefreshCw,
   Router,
   Search,
   Server,
+  Sun,
 } from 'lucide-react'
-import { listDevices, type Device, type DeviceStatus, type DeviceType } from './api'
+import { csrfToken, getAccess, listAlerts, listDevices, probeDevice, requestAccess, updateStatus, type Access, type Alert, type Device, type DeviceStatus, type DeviceType } from './api'
 import DeviceForm from './DeviceForm'
 import './dashboard.css'
+import './midnight-theme.css'
 
 type InventoryState =
   | { kind: 'loading' }
-  | { kind: 'error' }
+  | { kind: 'error'; message: string }
   | { kind: 'ready'; devices: Device[]; updatedAt: Date }
 
 function App() {
   const [inventory, setInventory] = useState<InventoryState>({ kind: 'loading' })
   const [refresh, setRefresh] = useState(0)
   const [showForm, setShowForm] = useState(false)
+  const [editing, setEditing] = useState<Device | undefined>()
+  const [access, setAccess] = useState<Access | null>(null)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem('netpulse-midnight-theme') === 'light' ? 'light' : 'dark')
   const [success, setSuccess] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [busy, setBusy] = useState('')
+  const [alerts, setAlerts] = useState<Alert[] | null>(null)
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<DeviceStatus | ''>('')
   const [deviceType, setDeviceType] = useState<DeviceType | ''>('')
@@ -40,12 +51,14 @@ function App() {
       try {
         const devices = await listDevices(controller.signal)
         if (!controller.signal.aborted) setInventory({ kind: 'ready', devices, updatedAt: new Date() })
-      } catch {
-        if (!controller.signal.aborted) setInventory({ kind: 'error' })
+      } catch (error) {
+        if (!controller.signal.aborted) setInventory({ kind: 'error', message: error instanceof Error ? error.message : 'Could not load devices.' })
       }
     }
 
     void loadDevices()
+    void listAlerts(controller.signal).then(setAlerts).catch(() => { if (!controller.signal.aborted) setAlerts(null) })
+    void getAccess(controller.signal).then(setAccess).catch(() => { if (!controller.signal.aborted) setAccess(null) })
     return () => controller.abort()
   }, [refresh])
 
@@ -58,8 +71,8 @@ function App() {
       try {
         const devices = await listDevices(controller.signal, { search, status, device_type: deviceType })
         if (!controller.signal.aborted) setFilteredInventory({ kind: 'ready', devices, updatedAt: new Date() })
-      } catch {
-        if (!controller.signal.aborted) setFilteredInventory({ kind: 'error' })
+      } catch (error) {
+        if (!controller.signal.aborted) setFilteredInventory({ kind: 'error', message: error instanceof Error ? error.message : 'Could not load devices.' })
       }
     }
 
@@ -73,9 +86,42 @@ function App() {
   const onlineCount = devices.filter((device) => device.status === 'online').length
   const offlineCount = devices.filter((device) => device.status === 'offline').length
   const value = (count: number) => inventory.kind === 'ready' ? count : '--'
+  const duplicateIps = new Set(devices.filter((device, index) => devices.findIndex((other) => other.ip_address === device.ip_address) !== index).map((device) => device.ip_address))
+
+  async function handleRequestAccess() {
+    setActionError('')
+    try { setAccess(await requestAccess()) }
+    catch (error) { setActionError(error instanceof Error ? error.message : 'Could not request access.') }
+  }
+
+  function toggleTheme() {
+    const next = theme === 'light' ? 'dark' : 'light'
+    setTheme(next)
+    localStorage.setItem('netpulse-midnight-theme', next)
+  }
+
+  async function handleAction(device: Device, action: 'status' | 'probe') {
+    setBusy(device.device_id)
+    setSuccess('')
+    setActionError('')
+    try {
+      if (action === 'status') {
+        await updateStatus(device.device_id, device.status === 'online' ? 'offline' : 'online')
+        setSuccess(`${device.name} status updated.`)
+        setRefresh((current) => current + 1)
+      } else {
+        await probeDevice(device.device_id)
+        setSuccess(`Simulated probe: ${device.name} is reachable. No real network check was performed.`)
+      }
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Action failed.')
+    } finally {
+      setBusy('')
+    }
+  }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-theme={theme}>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark"><Activity size={21} strokeWidth={2.2} /></div>
@@ -83,13 +129,15 @@ function App() {
         </div>
         <div className="side-section-label">WORKSPACE</div>
         <div className="side-active" aria-current="page"><Boxes size={17} /> Inventory <span>01</span></div>
+        {access?.is_admin && <><a className="side-link" href="/admin/">Administration</a><a className="side-link" href="/admin/devices/editaccessrequest/">Access requests</a></>}
+        <form action="/accounts/logout/" method="post"><input type="hidden" name="csrfmiddlewaretoken" value={csrfToken()} /><button className="side-link side-button" type="submit">Sign out</button></form>
         <div className="side-bottom"><span className="side-dot" /> Operations workspace</div>
       </aside>
 
       <div className="workspace">
         <header className="topbar">
           <div className="breadcrumbs"><span>Workspace</span><span className="separator">/</span><strong>Inventory</strong></div>
-          <div className="topbar-label"><span className="topbar-dot" /> NETWORK OPERATIONS</div>
+          <div className="topbar-tools"><div className="topbar-label"><span className="topbar-dot" /> NETWORK OPERATIONS</div><button className="icon-button theme-toggle" type="button" onClick={toggleTheme} title={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'} aria-label={theme === 'light' ? 'Switch to dark theme' : 'Switch to light theme'}>{theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}</button></div>
         </header>
 
         <main className="content">
@@ -103,12 +151,15 @@ function App() {
               <button className="refresh-button" type="button" onClick={() => setRefresh((current) => current + 1)} disabled={inventory.kind === 'loading'} title="Refresh inventory">
                 <RefreshCw size={16} aria-hidden="true" /> <span>Refresh</span>
               </button>
-              <button className="primary-button" type="button" onClick={() => { setSuccess(''); setShowForm(true) }}><Plus size={16} aria-hidden="true" /> Add Device</button>
+              {access?.can_edit && <button className="primary-button" type="button" onClick={() => { setSuccess(''); setEditing(undefined); setShowForm(true) }}><Plus size={16} aria-hidden="true" /> Add Device</button>}
             </div>
           </div>
 
           {success && <div className="success-message" role="status">{success}</div>}
-          {showForm && <DeviceForm onClose={() => setShowForm(false)} onSuccess={(name) => { setShowForm(false); setSuccess(`${name} added successfully.`); setRefresh((current) => current + 1) }} />}
+          {actionError && <div className="form-error action-error" role="alert">{actionError}</div>}
+          {showForm && <DeviceForm device={editing} devices={devices} onClose={() => setShowForm(false)} onSuccess={(name) => { setShowForm(false); setSuccess(`${name} ${editing ? 'updated' : 'added'} successfully.`); setRefresh((current) => current + 1) }} />}
+          {access && !access.can_edit && <div className="access-notice"><div><strong>Read-only access</strong><span>{access.request_status === 'pending' ? 'Your editing request is awaiting administrator review.' : access.request_status === 'denied' ? 'Your previous request was declined.' : 'Editing access requires administrator approval.'}</span></div>{access.request_status !== 'pending' && <button type="button" className="refresh-button" onClick={() => void handleRequestAccess()}>Request editing access</button>}</div>}
+          {duplicateIps.size > 0 && <div className="duplicate-notice" role="alert">Duplicate IP addresses found in existing inventory. An editor must assign a unique address to each affected device.</div>}
 
           <section className="metrics" aria-label="Device summary">
             <article className="metric metric-total">
@@ -120,6 +171,7 @@ function App() {
               <div className="metric-top"><span>Online Devices</span><span className="metric-icon online-icon"><ArrowUpRight size={19} /></span></div>
               <div className="metric-value">{value(onlineCount)}</div>
               <div className="metric-foot"><span className="status-dot online" /> Online</div>
+              {inventory.kind === 'ready' && devices.length > 0 && <progress className="availability-progress" aria-label="Online devices" value={onlineCount} max={devices.length} />}
             </article>
             <article className="metric">
               <div className="metric-top"><span>Offline Devices</span><span className="metric-icon offline-icon"><ArrowDownRight size={19} /></span></div>
@@ -143,25 +195,31 @@ function App() {
             </div>
 
             {displayedInventory.kind === 'loading' && <div className="state-message" role="status">Loading devices...</div>}
-            {displayedInventory.kind === 'error' && <div className="state-message error-state" role="alert"><CircleAlert size={20} /><div><strong>Could not load devices</strong><p>Check that the API is running, then try again.</p></div><button type="button" onClick={() => setRefresh((current) => current + 1)}>Try again</button></div>}
+            {displayedInventory.kind === 'error' && <div className="state-message error-state" role="alert"><CircleAlert size={20} /><div><strong>Could not load devices</strong><p>{displayedInventory.message}</p><a href="/accounts/login/?next=/">Sign in</a></div><button type="button" onClick={() => setRefresh((current) => current + 1)}>Try again</button></div>}
             {displayedInventory.kind === 'ready' && displayedDevices.length === 0 && <div className="state-message" role="status">{hasFilters ? 'No devices match your filters.' : 'No devices registered yet.'}</div>}
             {displayedInventory.kind === 'ready' && displayedDevices.length > 0 && (
               <div className="table-scroll">
                 <table>
-                  <thead><tr><th scope="col">Device</th><th scope="col">Device ID</th><th scope="col">Type</th><th scope="col">IP address</th><th scope="col">Status</th></tr></thead>
+                  <thead><tr><th scope="col">Device</th><th scope="col">Device ID</th><th scope="col">Type</th><th scope="col">IP address</th><th scope="col">Location</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
                   <tbody>{displayedDevices.map((device) => (
                     <tr key={device.device_id}>
                       <td><div className="device-name"><span className="device-icon">{device.device_type === 'server' ? <Server size={17} /> : <Router size={17} />}</span><strong>{device.name}</strong></div></td>
                       <td className="device-id">{device.device_id}</td>
                       <td><span className="type-label">{device.device_type}</span></td>
-                      <td className="ip-address">{device.ip_address}</td>
+                      <td className="ip-address">{device.ip_address}{duplicateIps.has(device.ip_address) && <span className="duplicate-label">Duplicate</span>}</td>
+                      <td>{device.location}</td>
                       <td><span className={`status-pill ${device.status}`}><span className={`status-dot ${device.status}`} />{device.status === 'online' ? 'Online' : 'Offline'}</span></td>
+                      <td><div className="row-actions"><button className="icon-button" type="button" title="Run simulated probe" aria-label={`Run simulated probe for ${device.name}`} disabled={!!busy} onClick={() => void handleAction(device, 'probe')}><Radio size={17} /></button>{access?.can_edit && <><button className="icon-button" type="button" title="Edit device" aria-label={`Edit ${device.name}`} onClick={() => { setEditing(device); setShowForm(true) }}><Pencil size={17} /></button><button className="status-action" type="button" disabled={!!busy} onClick={() => void handleAction(device, 'status')}>Mark {device.status === 'online' ? 'offline' : 'online'}</button></>}</div></td>
                     </tr>
                   ))}</tbody>
                 </table>
               </div>
             )}
             {displayedInventory.kind === 'ready' && <div className="table-footer"><span>Showing {displayedDevices.length} {displayedDevices.length === 1 ? 'device' : 'devices'}</span><span>NetPulse inventory</span></div>}
+          </section>
+          <section className="alerts-section" aria-labelledby="alerts-title">
+            <div className="inventory-heading"><div><div className="section-label">EVENT HISTORY</div><h3 id="alerts-title">Recent alerts</h3></div></div>
+            {alerts === null ? <div className="state-message">Alerts unavailable.</div> : alerts.length === 0 ? <div className="state-message">No offline alerts yet.</div> : <ul className="alert-list">{alerts.map((alert, index) => <li key={`${alert.device_id}-${alert.timestamp}-${index}`}><CircleAlert size={17} /><div><strong>{alert.message}</strong><span>{alert.device_id}</span></div><time dateTime={alert.timestamp}>{new Date(alert.timestamp).toLocaleString()}</time></li>)}</ul>}
           </section>
           <footer className="page-footer"><span>NETPULSE / NETWORK OPERATIONS</span><span>DEVICE INVENTORY</span></footer>
         </main>

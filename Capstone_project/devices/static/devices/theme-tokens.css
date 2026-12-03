@@ -1,0 +1,24 @@
+:root {
+  --midnight-background: #120E1D;
+  --midnight-surface: #1E1830;
+  --midnight-hover: #28203E;
+  --midnight-border: #32284D;
+  --midnight-accent: #D9B8FF;
+  --midnight-violet: #8B5CF6;
+  --midnight-text: #F5F3FF;
+  --midnight-muted: #A79EB8;
+  --midnight-glass: rgba(30, 24, 48, 0.75);
+  --midnight-accent-fill: rgba(217, 184, 255, 0.15);
+  --midnight-glow: 0 0 16px rgba(139, 92, 246, 0.35);
+  --midnight-gradient: linear-gradient(90deg, var(--midnight-violet), var(--midnight-accent));
+  --midnight-transition: 0.2s ease-in-out;
+  --lilac-background: #F5F2FA;
+  --lilac-surface: #FFFEFF;
+  --lilac-hover: #F0EAF8;
+  --lilac-border: #DCD1EA;
+  --lilac-text: #241B35;
+  --lilac-muted: #645875;
+  --lilac-accent: #603C96;
+  --lilac-accent-soft: #EDE3F8;
+  --lilac-glass: rgba(255, 254, 255, 0.82);
+}

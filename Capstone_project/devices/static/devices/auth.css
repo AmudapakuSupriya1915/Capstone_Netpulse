@@ -1,0 +1,20 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; color: var(--midnight-text); background: var(--midnight-background); font-family: 'DM Sans', sans-serif; }
+main { width: min(100%, 430px); padding: 38px; border: 1px solid var(--midnight-border); border-radius: 6px; background: var(--midnight-glass); backdrop-filter: blur(12px); }
+.brand { color: var(--midnight-accent); font: 600 11px 'IBM Plex Mono', monospace; }
+h1 { margin: 28px 0 8px; font: 400 32px 'DM Serif Display', Georgia, serif; }
+p { color: var(--midnight-muted); font-size: 14px; line-height: 1.5; }
+label { display: block; margin: 20px 0 8px; font-size: 12px; font-weight: 700; }
+input:not([type="hidden"]) { width: 100%; min-height: 46px; padding: 12px; border: 1px solid var(--midnight-border); border-radius: 4px; color: var(--midnight-text); background: var(--midnight-background); font: 16px 'DM Sans', sans-serif; transition: border-color var(--midnight-transition), box-shadow var(--midnight-transition); }
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--midnight-violet); outline-offset: 2px; box-shadow: var(--midnight-glow); }
+input:not([type="hidden"]):is(:hover, :focus) { border-color: var(--midnight-violet); box-shadow: var(--midnight-glow); }
+button { width: 100%; min-height: 46px; margin-top: 24px; padding: 12px; border: 1px solid var(--midnight-accent); border-radius: 4px; background: var(--midnight-accent); color: var(--midnight-background); font: 700 14px 'DM Sans', sans-serif; cursor: pointer; transition: box-shadow var(--midnight-transition), transform var(--midnight-transition); }
+button:hover { box-shadow: var(--midnight-glow); }
+button:active { transform: translateY(1px); }
+a { color: var(--midnight-accent); font-weight: 700; }
+.error, .errorlist { margin: 8px 0 0; padding: 10px 12px; border: 1px solid #A75D75; border-radius: 4px; background: #412735; color: #FFD2D9; font-size: 12px; line-height: 1.5; }
+.errorlist { padding-left: 28px; }
+@media (max-width: 480px) { main { padding: 28px; } }
+@media (prefers-reduced-motion: reduce) { input, button { transition: none; } button:active { transform: none; } }
