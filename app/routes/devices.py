@@ -1,6 +1,9 @@
-from fastapi import APIRouter, Depends, Query, status
-import structlog
+from typing import Annotated
 
+import structlog
+from fastapi import APIRouter, Depends, Query, status
+
+from app.auth import get_current_user, require_admin
 from app.db.dependencies import get_device_service
 from app.logging_config import safe_device_id
 from app.models import (
@@ -10,19 +13,21 @@ from app.models import (
     DeviceStatus,
     DeviceSummary,
     DeviceType,
+    DeviceUpdate,
     ProbeResponse,
     StatusUpdate,
 )
 from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
-
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
+public_router = APIRouter()
 logger = structlog.get_logger("netpulse.routes")
 
 
 def require_device(
-    device_id: str, device_service: DeviceService = Depends(get_device_service)
+    device_id: str,
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
 ) -> None:
     device_service.get(device_id)
 
@@ -32,17 +37,21 @@ def require_device(
     response_model=DeviceResponse,
     status_code=status.HTTP_201_CREATED,
     responses={409: {"description": "Device ID already exists"}},
+    dependencies=[Depends(require_admin)],
 )
 def register_device(
-    device: DeviceCreate, device_service: DeviceService = Depends(get_device_service)
+    device: DeviceCreate,
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
 ) -> DeviceResponse:
-    logger.info("device_registration_requested", device_id=safe_device_id(device.device_id))
+    logger.info(
+        "device_registration_requested", device_id=safe_device_id(device.device_id)
+    )
     return device_service.register(device)
 
 
 @router.get("/devices", response_model=list[DeviceResponse])
 def list_devices(
-    device_service: DeviceService = Depends(get_device_service),
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
     status: DeviceStatus | None = None,
     device_type: DeviceType | None = None,
     search: str | None = None,
@@ -54,7 +63,7 @@ def list_devices(
 
 @router.get("/devices/summary", response_model=DeviceSummary)
 def get_device_summary(
-    device_service: DeviceService = Depends(get_device_service),
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
 ) -> DeviceSummary:
     return device_service.get_device_summary()
 
@@ -65,9 +74,24 @@ def get_device_summary(
     responses={404: {"description": "Device not found"}},
 )
 def get_device(
-    device_id: str, device_service: DeviceService = Depends(get_device_service)
+    device_id: str,
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
 ) -> DeviceResponse:
     return device_service.get(device_id)
+
+
+@router.put(
+    "/devices/{device_id}",
+    response_model=DeviceResponse,
+    responses={404: {"description": "Device not found"}},
+    dependencies=[Depends(require_admin)],
+)
+def edit_device(
+    device_id: str,
+    update: DeviceUpdate,
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
+) -> DeviceResponse:
+    return device_service.update_device(device_id, update)
 
 
 @router.get(
@@ -76,7 +100,7 @@ def get_device(
     responses={404: {"description": "Device not found"}},
 )
 async def probe_device(
-    device_id: str, _device: None = Depends(require_device)
+    device_id: str, _device: Annotated[None, Depends(require_device)]
 ) -> dict[str, str | bool]:
     return await simulate_device_probe(device_id)
 
@@ -85,22 +109,23 @@ async def probe_device(
     "/devices/{device_id}/status",
     response_model=DeviceResponse,
     responses={404: {"description": "Device not found"}},
+    dependencies=[Depends(require_admin)],
 )
 def update_device_status(
     device_id: str,
     update: StatusUpdate,
-    device_service: DeviceService = Depends(get_device_service),
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
 ) -> DeviceResponse:
     return device_service.update_status(device_id, update.status)
 
 
 @router.get("/alerts", response_model=list[AlertResponse])
 def list_alerts(
-    device_service: DeviceService = Depends(get_device_service),
+    device_service: Annotated[DeviceService, Depends(get_device_service)],
 ) -> list[AlertResponse]:
     return device_service.list_alerts()
 
 
-@router.get("/health", response_model=dict[str, str])
+@public_router.get("/health", response_model=dict[str, str])
 def health() -> dict[str, str]:
     return {"status": "ok"}

@@ -1,4 +1,4 @@
-from datetime import timezone
+from datetime import UTC
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,6 +19,7 @@ class SQLAlchemyDeviceRepository:
                 device_type=device.device_type,
                 ip_address=str(device.ip_address),
                 status=device.status,
+                location=device.location,
             )
         )
         return device.model_copy(deep=True)
@@ -27,19 +28,37 @@ class SQLAlchemyDeviceRepository:
         return [self._device(row) for row in self.session.scalars(select(DeviceRow))]
 
     def get_device(self, device_id: str) -> DeviceResponse | None:
-        row = self.session.scalar(select(DeviceRow).where(DeviceRow.device_id == device_id))
+        row = self.session.scalar(
+            select(DeviceRow).where(DeviceRow.device_id == device_id)
+        )
         return self._device(row) if row is not None else None
 
     def update_status(self, device_id: str, status: DeviceStatus) -> DeviceResponse:
-        row = self.session.scalar(select(DeviceRow).where(DeviceRow.device_id == device_id))
+        row = self.session.scalar(
+            select(DeviceRow).where(DeviceRow.device_id == device_id)
+        )
         if row is None:
             raise KeyError(device_id)
         row.status = status
         return self._device(row)
 
+    def update_device(self, device: DeviceResponse) -> DeviceResponse:
+        row = self.session.get(DeviceRow, device.device_id)
+        if row is None:
+            raise KeyError(device.device_id)
+        row.name = device.name
+        row.device_type = device.device_type
+        row.ip_address = str(device.ip_address)
+        row.location = device.location
+        return self._device(row)
+
     def save_alert(self, alert: AlertResponse) -> None:
         self.session.add(
-            AlertRow(device_id=alert.device_id, message=alert.message, timestamp=alert.timestamp)
+            AlertRow(
+                device_id=alert.device_id,
+                message=alert.message,
+                timestamp=alert.timestamp,
+            )
         )
 
     def list_alerts(self) -> list[AlertResponse]:
@@ -47,7 +66,7 @@ class SQLAlchemyDeviceRepository:
             AlertResponse(
                 device_id=row.device_id,
                 message=row.message,
-                timestamp=row.timestamp.replace(tzinfo=timezone.utc)
+                timestamp=row.timestamp.replace(tzinfo=UTC)
                 if row.timestamp.tzinfo is None
                 else row.timestamp,
             )
@@ -62,4 +81,5 @@ class SQLAlchemyDeviceRepository:
             device_type=row.device_type,
             ip_address=row.ip_address,
             status=row.status,
+            location=row.location,
         )

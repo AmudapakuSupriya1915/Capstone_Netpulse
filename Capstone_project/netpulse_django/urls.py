@@ -14,10 +14,11 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+
+from devices import views as device_views
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
-from devices import views as device_views
 
 
 def superuser_admin_access(request):
@@ -27,9 +28,13 @@ def superuser_admin_access(request):
 admin.site.has_permission = superuser_admin_access
 
 urlpatterns = [
-    path('accounts/login/', auth_views.LoginView.as_view(template_name='devices/login.html'), name='login'),
-    path('accounts/signup/', device_views.signup, name='signup'),
-    path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
-    path('admin/', admin.site.urls),
-    path('', include('devices.urls')),
+    path(
+        "accounts/login/",
+        auth_views.LoginView.as_view(template_name="devices/login.html"),
+        name="login",
+    ),
+    path("accounts/signup/", device_views.signup, name="signup"),
+    path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path("admin/", admin.site.urls),
+    path("", include("devices.urls")),
 ]

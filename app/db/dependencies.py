@@ -6,5 +6,7 @@ from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceReposi
 from app.services.device_service import DeviceService
 
 
-def get_device_service(session: Session = Depends(get_session, scope="function")) -> DeviceService:
+def get_device_service(
+    session: Session = Depends(get_session, scope="function"),
+) -> DeviceService:
     return DeviceService(SQLAlchemyDeviceRepository(session))

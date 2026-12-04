@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:django": "vite --mode django --host 127.0.0.1 --port 5173",
+    "dev:fastapi": "vite --mode fastapi --host 127.0.0.1 --port 5173",
     "build": "tsc -b && vite build",
+    "build:fastapi": "tsc -b && vite build --mode fastapi",
     "lint": "oxlint",
     "preview": "vite preview"
   },

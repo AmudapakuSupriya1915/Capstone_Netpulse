@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Boxes,
   CircleAlert,
+  LogOut,
   Network,
   Moon,
   Pencil,
@@ -16,8 +17,10 @@ import {
   Server,
   Sun,
 } from 'lucide-react'
-import { csrfToken, getAccess, listAlerts, listDevices, probeDevice, requestAccess, updateStatus, type Access, type Alert, type Device, type DeviceStatus, type DeviceType } from './api'
+import { getAccess, listAlerts, listDevices, probeDevice, requestAccess, updateStatus, type Access, type Alert, type AuthUser, type Device, type DeviceStatus, type DeviceType } from './api'
 import DeviceForm from './DeviceForm'
+import LoginPage from './LoginPage'
+import { useAuth } from './AuthContext'
 import './dashboard.css'
 import './midnight-theme.css'
 
@@ -26,12 +29,12 @@ type InventoryState =
   | { kind: 'error'; message: string }
   | { kind: 'ready'; devices: Device[]; updatedAt: Date }
 
-function App() {
+function DashboardApp({ user, logout }: { user: AuthUser; logout: () => void }) {
   const [inventory, setInventory] = useState<InventoryState>({ kind: 'loading' })
   const [refresh, setRefresh] = useState(0)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<Device | undefined>()
-  const [access, setAccess] = useState<Access | null>(null)
+  const [access, setAccess] = useState<Access>({ can_edit: user.can_edit, is_admin: user.is_admin, request_status: user.request_status })
   const [theme, setTheme] = useState<'light' | 'dark'>(() => localStorage.getItem('netpulse-midnight-theme') === 'light' ? 'light' : 'dark')
   const [success, setSuccess] = useState('')
   const [actionError, setActionError] = useState('')
@@ -58,7 +61,9 @@ function App() {
 
     void loadDevices()
     void listAlerts(controller.signal).then(setAlerts).catch(() => { if (!controller.signal.aborted) setAlerts(null) })
-    void getAccess(controller.signal).then(setAccess).catch(() => { if (!controller.signal.aborted) setAccess(null) })
+    if (import.meta.env.MODE !== 'fastapi') {
+      void getAccess(controller.signal).then(setAccess).catch(() => { if (!controller.signal.aborted) setAccess({ can_edit: false, is_admin: false, request_status: null }) })
+    }
     return () => controller.abort()
   }, [refresh])
 
@@ -88,12 +93,6 @@ function App() {
   const value = (count: number) => inventory.kind === 'ready' ? count : '--'
   const duplicateIps = new Set(devices.filter((device, index) => devices.findIndex((other) => other.ip_address === device.ip_address) !== index).map((device) => device.ip_address))
 
-  async function handleRequestAccess() {
-    setActionError('')
-    try { setAccess(await requestAccess()) }
-    catch (error) { setActionError(error instanceof Error ? error.message : 'Could not request access.') }
-  }
-
   function toggleTheme() {
     const next = theme === 'light' ? 'dark' : 'light'
     setTheme(next)
@@ -120,6 +119,12 @@ function App() {
     }
   }
 
+  async function handleRequestAccess() {
+    setActionError('')
+    try { setAccess(await requestAccess()) }
+    catch (error) { setActionError(error instanceof Error ? error.message : 'Could not request access.') }
+  }
+
   return (
     <div className="app-shell" data-theme={theme}>
       <aside className="sidebar">
@@ -129,8 +134,9 @@ function App() {
         </div>
         <div className="side-section-label">WORKSPACE</div>
         <div className="side-active" aria-current="page"><Boxes size={17} /> Inventory <span>01</span></div>
-        {access?.is_admin && <><a className="side-link" href="/admin/">Administration</a><a className="side-link" href="/admin/devices/editaccessrequest/">Access requests</a></>}
-        <form action="/accounts/logout/" method="post"><input type="hidden" name="csrfmiddlewaretoken" value={csrfToken()} /><button className="side-link side-button" type="submit">Sign out</button></form>
+        {import.meta.env.MODE !== 'fastapi' && access.is_admin && <><a className="side-link" href="/admin/">Administration</a><a className="side-link" href="/admin/devices/editaccessrequest/">Access requests</a></>}
+        <div className="account-summary"><strong>{user.username}</strong><span>{user.role}</span></div>
+        <button className="side-link side-button" type="button" onClick={() => void logout()}><LogOut size={15} /> Sign out</button>
         <div className="side-bottom"><span className="side-dot" /> Operations workspace</div>
       </aside>
 
@@ -151,14 +157,14 @@ function App() {
               <button className="refresh-button" type="button" onClick={() => setRefresh((current) => current + 1)} disabled={inventory.kind === 'loading'} title="Refresh inventory">
                 <RefreshCw size={16} aria-hidden="true" /> <span>Refresh</span>
               </button>
-              {access?.can_edit && <button className="primary-button" type="button" onClick={() => { setSuccess(''); setEditing(undefined); setShowForm(true) }}><Plus size={16} aria-hidden="true" /> Add Device</button>}
+              {access.can_edit && <button className="primary-button" type="button" onClick={() => { setSuccess(''); setEditing(undefined); setShowForm(true) }}><Plus size={16} aria-hidden="true" /> Add Device</button>}
             </div>
           </div>
 
           {success && <div className="success-message" role="status">{success}</div>}
           {actionError && <div className="form-error action-error" role="alert">{actionError}</div>}
           {showForm && <DeviceForm device={editing} devices={devices} onClose={() => setShowForm(false)} onSuccess={(name) => { setShowForm(false); setSuccess(`${name} ${editing ? 'updated' : 'added'} successfully.`); setRefresh((current) => current + 1) }} />}
-          {access && !access.can_edit && <div className="access-notice"><div><strong>Read-only access</strong><span>{access.request_status === 'pending' ? 'Your editing request is awaiting administrator review.' : access.request_status === 'denied' ? 'Your previous request was declined.' : 'Editing access requires administrator approval.'}</span></div>{access.request_status !== 'pending' && <button type="button" className="refresh-button" onClick={() => void handleRequestAccess()}>Request editing access</button>}</div>}
+          {!access.can_edit && <div className="access-notice"><div><strong>Read-only access</strong><span>{import.meta.env.MODE === 'fastapi' ? 'Viewer accounts can monitor inventory but cannot make changes.' : access.request_status === 'pending' ? 'Your editing request is awaiting administrator review.' : access.request_status === 'denied' ? 'Your previous request was declined.' : 'Editing access requires administrator approval.'}</span></div>{import.meta.env.MODE !== 'fastapi' && access.request_status !== 'pending' && <button type="button" className="refresh-button" onClick={() => void handleRequestAccess()}>Request editing access</button>}</div>}
           {duplicateIps.size > 0 && <div className="duplicate-notice" role="alert">Duplicate IP addresses found in existing inventory. An editor must assign a unique address to each affected device.</div>}
 
           <section className="metrics" aria-label="Device summary">
@@ -195,7 +201,7 @@ function App() {
             </div>
 
             {displayedInventory.kind === 'loading' && <div className="state-message" role="status">Loading devices...</div>}
-            {displayedInventory.kind === 'error' && <div className="state-message error-state" role="alert"><CircleAlert size={20} /><div><strong>Could not load devices</strong><p>{displayedInventory.message}</p><a href="/accounts/login/?next=/">Sign in</a></div><button type="button" onClick={() => setRefresh((current) => current + 1)}>Try again</button></div>}
+            {displayedInventory.kind === 'error' && <div className="state-message error-state" role="alert"><CircleAlert size={20} /><div><strong>Could not load devices</strong><p>{displayedInventory.message}</p></div><button type="button" onClick={() => setRefresh((current) => current + 1)}>Try again</button></div>}
             {displayedInventory.kind === 'ready' && displayedDevices.length === 0 && <div className="state-message" role="status">{hasFilters ? 'No devices match your filters.' : 'No devices registered yet.'}</div>}
             {displayedInventory.kind === 'ready' && displayedDevices.length > 0 && (
               <div className="table-scroll">
@@ -209,7 +215,7 @@ function App() {
                       <td className="ip-address">{device.ip_address}{duplicateIps.has(device.ip_address) && <span className="duplicate-label">Duplicate</span>}</td>
                       <td>{device.location}</td>
                       <td><span className={`status-pill ${device.status}`}><span className={`status-dot ${device.status}`} />{device.status === 'online' ? 'Online' : 'Offline'}</span></td>
-                      <td><div className="row-actions"><button className="icon-button" type="button" title="Run simulated probe" aria-label={`Run simulated probe for ${device.name}`} disabled={!!busy} onClick={() => void handleAction(device, 'probe')}><Radio size={17} /></button>{access?.can_edit && <><button className="icon-button" type="button" title="Edit device" aria-label={`Edit ${device.name}`} onClick={() => { setEditing(device); setShowForm(true) }}><Pencil size={17} /></button><button className="status-action" type="button" disabled={!!busy} onClick={() => void handleAction(device, 'status')}>Mark {device.status === 'online' ? 'offline' : 'online'}</button></>}</div></td>
+                      <td><div className="row-actions"><button className="icon-button" type="button" title="Run simulated probe" aria-label={`Run simulated probe for ${device.name}`} disabled={!!busy} onClick={() => void handleAction(device, 'probe')}><Radio size={17} /></button>{access.can_edit && <><button className="icon-button" type="button" title="Edit device" aria-label={`Edit ${device.name}`} onClick={() => { setEditing(device); setShowForm(true) }}><Pencil size={17} /></button><button className="status-action" type="button" disabled={!!busy} onClick={() => void handleAction(device, 'status')}>Mark {device.status === 'online' ? 'offline' : 'online'}</button></>}</div></td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -226,6 +232,12 @@ function App() {
       </div>
     </div>
   )
+}
+
+function App() {
+  const { user, ready, logout } = useAuth()
+  if (!ready) return <div className="auth-loading" role="status">Checking session...</div>
+  return user ? <DashboardApp user={user} logout={logout} /> : <LoginPage />
 }
 
 export default App

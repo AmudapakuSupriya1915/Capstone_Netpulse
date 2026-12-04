@@ -17,7 +17,10 @@ button:focus-visible { outline: 3px solid #6b9b8a; outline-offset: 3px; }
 .side-active span { margin-left: auto; font: 10px 'IBM Plex Mono', monospace; color: #9bad9f; }
 .side-link { display: block; padding: 14px 12px; color: #c3d0c6; font-size: 13px; text-decoration: none; }
 .side-link:hover { color: white; }
-.side-button { width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer; font-family: inherit; }
+.account-summary { display: grid; gap: 4px; margin: 38px 8px 0; padding: 13px 4px 8px; border-top: 1px solid #405049; }
+.account-summary strong { overflow-wrap: anywhere; color: #f7faf6; font-size: 12px; }
+.account-summary span { color: #a7b7c9; font: 10px 'IBM Plex Mono', monospace; text-transform: uppercase; }
+.side-button { width: 100%; display: flex; align-items: center; gap: 9px; border: 0; background: transparent; text-align: left; cursor: pointer; font-family: inherit; }
 .side-bottom { margin-top: auto; padding: 20px 9px 0; border-top: 1px solid #405049; color: #aab9ae; font-size: 11px; }
 .side-dot, .topbar-dot, .metric-mini-dot, .status-dot, .eyebrow span { display: inline-block; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; }
 .side-dot, .topbar-dot, .eyebrow span { background: #83c8a4; margin-right: 7px; }

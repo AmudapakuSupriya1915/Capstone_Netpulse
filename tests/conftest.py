@@ -2,8 +2,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.db import database
-from app.db import models
+from app.db import database, models
+from app.security import hash_password
 
 
 @pytest.fixture
@@ -32,3 +32,8 @@ def override_session(session_factory):
         yield
     finally:
         app.dependency_overrides.pop(get_session, None)
+
+
+@pytest.fixture(scope="session")
+def admin_password_hash():
+    return hash_password("Test-Admin-Password-123!")

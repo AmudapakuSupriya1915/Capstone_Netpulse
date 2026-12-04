@@ -72,7 +72,9 @@ def test_offline_transition_and_repeated_update(
     assert len(service.list_alerts()) == 2
 
 
-def test_repository_returns_copies(service: DeviceService, device: DeviceCreate) -> None:
+def test_repository_returns_copies(
+    service: DeviceService, device: DeviceCreate
+) -> None:
     registered = service.register(device)
     registered.status = "offline"
     assert service.get(device.device_id).status == "online"
@@ -96,8 +98,18 @@ def test_empty_summary(service: DeviceService) -> None:
 
 def test_populated_summary(service: DeviceService, device: DeviceCreate) -> None:
     service.register(device)
-    service.register(device.model_copy(update={"device_id": "SW-102", "device_type": "switch"}))
-    service.register(device.model_copy(update={"device_id": "RTR-103"}))
+    service.register(
+        device.model_copy(
+            update={
+                "device_id": "SW-102",
+                "device_type": "switch",
+                "ip_address": "192.168.10.2",
+            }
+        )
+    )
+    service.register(
+        device.model_copy(update={"device_id": "RTR-103", "ip_address": "192.168.10.3"})
+    )
     service.update_status("RTR-101", "offline")
     assert service.get_device_summary().model_dump() == {
         "total_devices": 3,
